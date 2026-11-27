@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.services.cross_module import cross_service
 
@@ -174,6 +175,31 @@ def flow9_stream_export(
 def flow9_stream_export_matrix():
     """查询数据流管道与批量导出关联矩阵。"""
     return {"data": cross_service.query_stream_export_matrix()}
+
+
+# ==================== Flow 10: 检定读数更正与降采样重算 ====================
+
+class Flow10CorrectPayload(BaseModel):
+    batch_id: str = Field(..., description="更正批次编号")
+    items: list[dict] | None = Field(
+        default=None, description="本次确认的行；省略则整批提交",
+    )
+
+
+@router.post("/flow10/correct")
+def flow10_correct_readings(payload: Flow10CorrectPayload):
+    """成组提交更正；只有被确认的行会让对应窗口重新出值。"""
+    return cross_service.correct_readings_with_downsample(payload.batch_id, payload.items)
+
+
+@router.get("/flow10/trace")
+def flow10_trace_value(
+    point_id: str | None = None,
+    value: float | None = None,
+    reading_id: str | None = None,
+):
+    """追踪原值/新上报的去向与实际使用它的窗口。"""
+    return cross_service.trace_corrected_value(point_id, value, reading_id)
 
 
 # ==================== 跨模块概览 ====================

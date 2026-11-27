@@ -900,6 +900,62 @@ class CrossModuleService:
         return result
 
     # ========================
+    # Flow 10: downsample + ts_point → 检定读数更正与降采样窗口重算
+    # ========================
+
+    def correct_readings_with_downsample(
+        self, batch_id: str, items: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """成组检定读数更正：确认的行驱动降采样窗口重新出值。
+
+        业务流程：
+        1. 校验更正批次与行绑定（设备、测点、采样身份）
+        2. 只处理本次被确认的行
+        3. 原值已被新上报覆盖时返回实际接受值和需复核的新读数
+        4. 只重算被确认行命中的窗口，相邻窗口保持原结果
+        """
+        from app.services.correction import correction_service
+
+        detail = correction_service.batch_detail(batch_id)
+        if detail is None:
+            return {"ok": False, "message": f"更正批次 {batch_id} 不存在"}
+        result = correction_service.submit_correction(batch_id, items=items)
+        if not result.get("ok"):
+            return result
+
+        recomputed = [
+            {
+                "window_id": window["window_id"],
+                "point_id": window["point_id"],
+                "result": window["result"],
+                "revision": window["revision"],
+            }
+            for window in correction_service.batch_detail(batch_id)["windows"]
+            if window["recompute_state"] == "已重算"
+        ]
+        return {
+            "ok": True,
+            "message": result["message"],
+            "batch": result["batch"],
+            "receipt": result["receipt"],
+            "recomputed_windows": recomputed,
+            "review_required": result["review_required"],
+            "conflict_count": result["conflict_count"],
+        }
+
+    def trace_corrected_value(
+        self, point_id: str | None = None, value: Any = None,
+        reading_id: str | None = None,
+    ) -> dict[str, Any]:
+        """追踪一个原值/新上报的去向：覆盖、更正、复核与实际使用它的窗口。"""
+        from app.services.correction import correction_service
+
+        return correction_service.trace_value(
+            point_id=point_id, reading_id=reading_id,
+            value=value if value is None else float(value),
+        )
+
+    # ========================
     # 跨模块概览 Dashboard
     # ========================
 

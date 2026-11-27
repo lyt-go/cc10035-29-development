@@ -60,6 +60,14 @@
             >
               {{ action }}
             </button>
+            <RouterLink
+              v-if="meta.key === 'ts_point'"
+              class="link"
+              :to="`/correction?point=${encodeURIComponent(String(row['测点编号'] ?? ''))}`"
+              :data-testid="`readings-${row.id}`"
+            >
+              查原值/更正
+            </RouterLink>
           </td>
         </tr>
         <tr v-if="!rows.length">
